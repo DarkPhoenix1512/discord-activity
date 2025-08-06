@@ -1,26 +1,222 @@
-// index.html
 <!DOCTYPE html>
 <html lang="de">
 <head>
-  <meta charset="UTF-8" />
-  <title>Discord Activity Beispiel</title>
-  <style>
-    body { margin: 0; font-family: Arial, sans-serif; background: #2C2F33; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; }
-    button { padding: 10px 20px; font-size: 16px; cursor: pointer; background-color: #7289DA; border: none; border-radius: 5px; color: white; }
-  </style>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Space Shooter Discord Activity</title>
+<style>
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: radial-gradient(circle at center, #0b0c1a 0%, #000000 80%);
+    color: white;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    user-select: none;
+  }
+  #gameCanvas {
+    display: block;
+    margin: auto;
+    background: #111126;
+    border: 2px solid #4444ff;
+    border-radius: 8px;
+  }
+  #score {
+    position: fixed;
+    top: 10px;
+    left: 10px;
+    font-size: 24px;
+    font-weight: bold;
+    text-shadow: 0 0 5px #00f;
+  }
+  #instructions {
+    position: fixed;
+    bottom: 10px;
+    left: 10px;
+    font-size: 16px;
+    color: #ccc;
+  }
+</style>
 </head>
 <body>
-  <h1>Willkommen zur Discord Activity!</h1>
-  <p>Klick auf den Button, um deinen Score zu erhöhen.</p>
-  <button id="scoreBtn">Punkte: 0</button>
+<div id="score">Punkte: 0</div>
+<div id="instructions">Drücke Leertaste zum Schießen. Weiche den Gegnern aus!</div>
+<canvas id="gameCanvas" width="480" height="320"></canvas>
 
-  <script>
-    let score = 0;
-    const btn = document.getElementById('scoreBtn');
-    btn.addEventListener('click', () => {
-      score++;
-      btn.textContent = 'Punkte: ' + score;
+<script>
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+
+  // Spieler-Setup
+  const player = {
+    x: canvas.width / 2,
+    y: canvas.height - 40,
+    width: 40,
+    height: 20,
+    speed: 6,
+    dx: 0,
+    color: '#66f',
+    bullets: [],
+  };
+
+  // Gegner-Setup
+  const enemies = [];
+  const enemySize = 30;
+  let enemySpawnTimer = 0;
+  let enemySpawnInterval = 90; // Frames bis neuer Gegner spawnt
+
+  // Score
+  let score = 0;
+  const scoreDisplay = document.getElementById('score');
+
+  // Steuerung
+  const keys = {};
+  document.addEventListener('keydown', e => {
+    keys[e.code] = true;
+  });
+  document.addEventListener('keyup', e => {
+    keys[e.code] = false;
+  });
+
+  // Schießen
+  function shoot() {
+    player.bullets.push({
+      x: player.x + player.width / 2 - 4,
+      y: player.y,
+      width: 8,
+      height: 16,
+      speed: 8,
+      color: '#0ff',
     });
-  </script>
+  }
+
+  // Spieler bewegen
+  function movePlayer() {
+    if (keys['ArrowLeft'] || keys['KeyA']) {
+      player.dx = -player.speed;
+    } else if (keys['ArrowRight'] || keys['KeyD']) {
+      player.dx = player.speed;
+    } else {
+      player.dx = 0;
+    }
+    player.x += player.dx;
+    // Grenzen prüfen
+    if (player.x < 0) player.x = 0;
+    if (player.x + player.width > canvas.width) player.x = canvas.width - player.width;
+  }
+
+  // Gegner spawnen
+  function spawnEnemy() {
+    if (enemySpawnTimer <= 0) {
+      const x = Math.random() * (canvas.width - enemySize);
+      enemies.push({ x, y: -enemySize, width: enemySize, height: enemySize, speed: 3, color: '#f33' });
+      enemySpawnTimer = enemySpawnInterval;
+      // Schwierigkeit langsam erhöhen
+      if (enemySpawnInterval > 30) enemySpawnInterval -= 0.5;
+    } else {
+      enemySpawnTimer--;
+    }
+  }
+
+  // Gegner bewegen
+  function moveEnemies() {
+    for (let i = enemies.length - 1; i >= 0; i--) {
+      enemies[i].y += enemies[i].speed;
+      // Gegner raus? Entfernen
+      if (enemies[i].y > canvas.height) {
+        enemies.splice(i, 1);
+      }
+    }
+  }
+
+  // Bullets bewegen
+  function moveBullets() {
+    for (let i = player.bullets.length - 1; i >= 0; i--) {
+      player.bullets[i].y -= player.bullets[i].speed;
+      // Bullet raus? Entfernen
+      if (player.bullets[i].y + player.bullets[i].height < 0) {
+        player.bullets.splice(i, 1);
+      }
+    }
+  }
+
+  // Kollision erkennen
+  function checkCollisions() {
+    // Bullet vs Gegner
+    for (let i = player.bullets.length - 1; i >= 0; i--) {
+      const b = player.bullets[i];
+      for (let j = enemies.length - 1; j >= 0; j--) {
+        const e = enemies[j];
+        if (b.x < e.x + e.width && b.x + b.width > e.x &&
+            b.y < e.y + e.height && b.y + b.height > e.y) {
+          // Treffer!
+          player.bullets.splice(i, 1);
+          enemies.splice(j, 1);
+          score += 10;
+          scoreDisplay.textContent = 'Punkte: ' + score;
+          break;
+        }
+      }
+    }
+    // Gegner vs Spieler (Game Over)
+    for (const e of enemies) {
+      if (player.x < e.x + e.width && player.x + player.width > e.x &&
+          player.y < e.y + e.height && player.y + player.height > e.y) {
+        alert('Game Over! Deine Punkte: ' + score + '\nF5 drücken zum Neustart.');
+        document.location.reload();
+        break;
+      }
+    }
+  }
+
+  // Spiel zeichnen
+  function draw() {
+    // Hintergrund
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Spieler
+    ctx.fillStyle = player.color;
+    ctx.fillRect(player.x, player.y, player.width, player.height);
+    // Spieler-Cockpit (kleiner Lichtpunkt)
+    ctx.fillStyle = '#99f';
+    ctx.fillRect(player.x + player.width / 3, player.y - 6, player.width / 3, 6);
+
+    // Bullets
+    for (const b of player.bullets) {
+      ctx.fillStyle = b.color;
+      ctx.fillRect(b.x, b.y, b.width, b.height);
+    }
+
+    // Gegner
+    for (const e of enemies) {
+      ctx.fillStyle = e.color;
+      ctx.fillRect(e.x, e.y, e.width, e.height);
+      // Optional: rotes Pulsieren oder Augen
+      ctx.fillStyle = '#800';
+      ctx.fillRect(e.x + e.width/4, e.y + e.height/3, e.width/5, e.height/5);
+      ctx.fillRect(e.x + e.width*0.6, e.y + e.height/3, e.width/5, e.height/5);
+    }
+  }
+
+  // Hauptspiel-Loop
+  function gameLoop() {
+    movePlayer();
+    spawnEnemy();
+    moveEnemies();
+    moveBullets();
+    checkCollisions();
+    draw();
+    requestAnimationFrame(gameLoop);
+  }
+
+  // Space-Taste für Schuss
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      shoot();
+    }
+  });
+
+  gameLoop();
+</script>
 </body>
 </html>
